@@ -147,6 +147,9 @@ def deploy(adapter: Path, workspace: Path, *, allow_lossy: bool = False, force: 
     # workspace is removed, so a part an earlier deploy wrote survives an adapter that no
     # longer declares it. That is a limit stated in the README, not an accident.
     workspace.mkdir(parents=True, exist_ok=True)
+    # Computed once and used twice: the note the session reads and the report whoever deploys
+    # reads must name the same files, and `convert` reports them under this same name.
+    unnamed = unnamed_files(bundle)
     if bundle.has_context:
         text = bundle.context
         for name, native in roles.items():
@@ -155,7 +158,7 @@ def deploy(adapter: Path, workspace: Path, *, allow_lossy: bool = False, force: 
         # The same three parts `convert` writes, with this tree's own folder: the adapter's
         # copy is at `.opencode/adapter/` here, so that is the folder the note must name.
         (workspace / CONTEXT).write_text(
-            adapter_context(bundle, WORKSPACE_ADAPTER, text, unnamed_files(bundle)))
+            adapter_context(bundle, WORKSPACE_ADAPTER, text, unnamed))
     for role in bundle.roles:
         native = roles[role["name"]]
         path = workspace / DIR / "agents" / f"{native}.md"
@@ -184,4 +187,5 @@ def deploy(adapter: Path, workspace: Path, *, allow_lossy: bool = False, force: 
             "skills": skills, "roles": roles,
             "server_name": server_name if bundle.tools else None,
             "tools": [tool["name"] for tool in bundle.tools],
-            "adopted": adopted, "omitted": omitted, "record": WORKSPACE_RECORD}
+            "adopted": adopted, "omitted": omitted, "unnamed_files": unnamed,
+            "record": WORKSPACE_RECORD}

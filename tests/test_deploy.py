@@ -216,3 +216,24 @@ def test_the_deployed_context_names_its_own_copy(tmp_path):
     assert "- `.opencode/adapter/.hermit/EVOLVER.md`: Editable files" in context
     assert "`adapter/`" not in context, "the note must name this tree's copy, not convert's"
     assert not (workspace / "adapter").exists()
+
+
+def test_the_deploy_report_names_the_files_no_export_connects(tmp_path):
+    """The deployed report carries `unnamed_files`, as hermit's own plugins and `convert` do.
+
+    The note inside the context is read by the session; the report is read by whoever
+    deploys, and a file the output connects nothing to is left out of both or named in
+    neither. `deploy` computed the list for the note and dropped it from the report, so
+    the one reading that could be grepped for a left-out file was the one conversion
+    did not print.
+    """
+    from hermit_opencode import build
+
+    result = deploy(EXAMPLE, tmp_path / "project")
+    assert result["unnamed_files"] == [".hermit/EVOLVER.md", "README.md"]
+    # The same list `convert` reports for the same adapter: one name, one answer.
+    assert build(EXAMPLE, tmp_path / "converted")["unnamed_files"] == result["unnamed_files"]
+    # And the ones the context names are exactly the ones the report names.
+    context = (tmp_path / "project" / ".opencode" / "context.md").read_text()
+    for name in result["unnamed_files"]:
+        assert f"- `.opencode/adapter/{name}`:" in context, f"{name} is in the report but not in the note"

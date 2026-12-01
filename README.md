@@ -71,7 +71,7 @@ Install the wheel attached to the [latest
 release](https://github.com/argszero/hermit-opencode/releases):
 
 ```bash
-pip install https://github.com/argszero/hermit-opencode/releases/download/0.2.7/hermit_opencode-0.2.7-py3-none-any.whl
+pip install https://github.com/argszero/hermit-opencode/releases/download/0.2.8/hermit_opencode-0.2.8-py3-none-any.whl
 ```
 
 This is the path to prefer: one HTTP download, no `git` binary, no git endpoint
@@ -291,6 +291,10 @@ overwrote, so an adoption is never silent:
 "adopted": ["opencode.json"]
 ```
 
+**Its report names the files nothing connects**, under `unnamed_files`, as
+`convert`'s does: the same list the context names, so whoever deploys reads which
+carried files no export reaches without opening the project.
+
 Two refusals hold even with `--force`, because merging is the only thing this tool
 does to your files and both mean it cannot merge: an `opencode.json` that is not
 valid JSON, and one whose `instructions` or `mcp` key holds the wrong type. It
@@ -338,6 +342,7 @@ tests/test_deploy.py::test_cli_deploys_and_the_old_positional_spelling_still_con
 tests/test_deploy.py::test_cli_reports_a_refused_workspace_with_exit_2 PASSED
 tests/test_deploy.py::test_the_deployed_config_validates_against_the_opencode_schema PASSED
 tests/test_deploy.py::test_the_deployed_context_names_its_own_copy PASSED
+tests/test_deploy.py::test_the_deploy_report_names_the_files_no_export_connects PASSED
 tests/test_emit.py::test_opencode_carries_every_part PASSED
 tests/test_emit.py::test_opencode_without_context_writes_no_instructions PASSED
 tests/test_emit.py::test_opencode_keeps_the_audit_log_of_an_earlier_conversion PASSED
@@ -367,8 +372,9 @@ the list against the emission's own output rather than against a written-down
 expectation, and the second that each of the three reasons a file stays out of
 the list holds. The two after them are the other half of that parity — the list
 reaches the session, as the context's third part, and stops at sixty files with a
-count of the rest — and the `deploy` case repeats the first of them against the
-folder note a workspace needs (`.opencode/adapter/`).
+count of the rest — and the first `deploy` case repeats the first of them against the
+folder note a workspace needs (`.opencode/adapter/`), while the second asserts the
+list the note carries is also in `deploy`'s own report, under `unnamed_files`.
 
 `python -c "import hermit"` in that venv raises `ModuleNotFoundError`. That is
 the zero-dependency claim, measured rather than asserted — but run it from this
@@ -479,7 +485,10 @@ commands.** 0.2.2 through 0.2.5 changed documentation only, so the runtime readi
 below were taken on 0.2.1 and re-taken on each later release with the same result;
 the version here is the one you get from the URL at the top. Two releases since
 have changed the code. 0.2.6 added one field to the `convert` report and moved no
-file. 0.2.7 changes exactly one file and nothing else — `.opencode/context.md`,
+file. 0.2.8 adds one field, `unnamed_files`, to `deploy`'s report, and moves no file
+either: deploying the example adapter with the 0.2.7 source and with the 0.2.8
+source, then running `diff -r` over the two workspaces, reports the `converter`
+string and nothing else. 0.2.7 changes exactly one file and nothing else — `.opencode/context.md`,
 which is now composed from three parts instead of being the adapter's text
 verbatim: converting this same adapter with the 0.2.6 wheel and with 0.2.7 gives
 byte-identical output apart from that file and the `converter` string in
@@ -508,6 +517,10 @@ $ hermit-opencode deploy docs/_examples/file_adapter --workspace ws/
 EXIT CODE: 0
 ```
 
+That block is the 0.2.7 wheel's output, kept as it was taken. 0.2.8 prints the
+same line with one more key in it, `"unnamed_files":
+[".hermit/EVOLVER.md", "README.md"]`.
+
 `PyYAML 6.0.4` there is a dependency actually fetched from PyPI, not one
 inherited from the host — this whole series runs with `PYTHONPATH` cleared, for
 the reason the caveat in item 5 gives. The asset served from that URL hashes
@@ -525,7 +538,8 @@ anywhere in it. `deploy` was then measured through the same three steps.
 
 A project holding `main.py` and its own `AGENTS.md` was adopted with `--force`, by
 the 0.2.6 build under test — 0.2.7 changes only `.opencode/context.md` of what this
-item reads, not the server command, the workspace layout or the audit log:
+item reads, and 0.2.8 only adds `unnamed_files` to the report, so the server
+command, the workspace layout and the audit log are as below:
 
 ```text
 $ hermit-opencode deploy tests/assets/file_adapter --workspace gate-ws --force
@@ -755,13 +769,13 @@ actually do, they come out like this:
 | §3, deploying trained adapters | `deploy` writes the workspace; upstream's own `deploy --host opencode` writes a different `mcp` shape, in the table below |
 | §3, an end-to-end OpenCode example | **not answered**, neither here nor there: this page's verification is two workspaces compared with `opencode agent list`, not a training run |
 | §5, a file "left out without notice" | answered for the adapters this tool carries: both `convert` and `deploy` name the carried files no export connects, in the context the session reads |
-| §5, "report every file left out, as `convert` does under `omitted`" | half: `convert` reports both `unnamed_files` and `omitted`; `deploy` names the same files in the context, but its report carries `omitted` (`hooks`) alone |
+| §5, "report every file left out, as `convert` does under `omitted`" | answered for the two commands this package ships: both report `omitted` and `unnamed_files`, and `deploy` also names the same files in the context |
 | §5, undeclared files at the paths the agent saw | not answered: what this tool carries lands under `adapter/`, one directory below where the agent saw it (`.opencode/adapter/` under `deploy`) |
 | §5, what reaches the agent under each host, with a test | written here for OpenCode alone, and the test is this package's own suite |
 
-Two of those rows are the honest gaps rather than a promise: nothing here puts an
-undeclared file back at its training-time path, and `deploy`'s report does not
-carry the list its context names. Both are one file's work, and neither is done.
+One of those rows is the honest gap rather than a promise: nothing here puts an
+undeclared file back at its training-time path. That is one file's work, and it is
+not done.
 
 *What `deploy` still does differently.* One `lean_swarm` adapter into two empty
 workspaces, upstream's `hermit deploy --host opencode` on one side and this
