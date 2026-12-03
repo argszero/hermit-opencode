@@ -183,15 +183,17 @@ def test_the_context_names_the_files_no_export_connects(tmp_path):
     `unnamed_files` in the report is read by whoever runs the conversion; the context is
     what the session reads when it starts, so a file named only in the report is a file
     nothing that acts has been told about. hermit's own deployment builds this text from
-    three parts in one order — the folder note, the adapter's context, then the files it
-    does not connect (`hermit/hosts/opencode.py`, over `hermit.hosts.inputs`) — and this
-    case holds this tool to that composition.
+    parts in one order — the folder note, the adapter's context, the hooks the host does
+    not run, then the files it does not connect (`hermit/hosts/opencode.py`, over
+    `hermit.hosts.inputs`) — and this case holds this tool to that composition. The example
+    adapter declares no hooks, so the part in the middle is absent here and the three that
+    remain are counted in their order.
     """
     out = tmp_path / "named"
     result = build(EXAMPLE, out)
     context = (out / ".opencode" / "context.md").read_text()
     parts = context.split("\n\n")
-    assert len(parts) == 3, f"the context is not the three parts hermit composes: {context!r}"
+    assert len(parts) == 3, f"the context is not the three parts an adapter without hooks gets: {context!r}"
     note, adapter_text, others = parts
     assert note.startswith("This adapter's files are in `adapter/`.")
     assert adapter_text == "Review the task requirements before acting. Check the result before returning it."
@@ -223,6 +225,40 @@ def test_the_context_lists_sixty_files_and_counts_the_rest(tmp_path):
     assert len(result["unnamed_files"]) == 67 and len(listed) == 60
     assert "- and 7 more files under `adapter/`" in context
     assert "- `adapter/data/note-64.txt`" not in context, "the list stops at the cap, and says so"
+
+
+def test_the_context_names_the_hooks_the_session_must_run_itself(tmp_path):
+    """OpenCode reads no hook file, so each dropped hook says what to do at that moment.
+
+    Refusing an adapter with hooks, unless `--allow-lossy`, tells the *user*. Nothing told
+    the *session*: the context held the adapter's text and its other files, and not one word
+    that the adapter had lifecycle hooks at all. hermit's adapter contract names what to
+    write instead (`docs/framework/adapter.md`: "name the others in the context (a command to
+    run, a `prompt` hook's check to make at that moment)"), and its OpenCode host composes
+    exactly this section.
+    """
+    a = variant(tmp_path, roles=False)
+    (a / "hooks.json").write_text(json.dumps({"hooks": {
+        "PostToolUse": [{"matcher": "Bash", "hooks": [
+            {"type": "command", "command": "./check.sh"},
+            {"type": "prompt", "prompt": "Did you read the  diff?"}]}],
+        "SessionStart": [{"hooks": [{"type": "command", "command": "make\nmake test"}]}]}}))
+    (a / "exports.yaml").write_text((a / "exports.yaml").read_text() + "hooks: hooks.json\n")
+    out = tmp_path / "hooked"
+    result = build(a, out, allow_lossy=True)
+    assert result["omitted"] == ["hooks"]
+    context = (out / ".opencode" / "context.md").read_text()
+    assert ("Hooks this agent does not run by itself (from `adapter/hooks.json`): at each of these "
+            "moments, do it yourself:") in context
+    # A command hook: the folder is where the adapter's copy is, so it is runnable from there.
+    assert "- On `PostToolUse` for `Bash`: run `cd adapter && ./check.sh`" in context
+    # A prompt hook: a check to make, its own words kept, its whitespace collapsed.
+    assert ("- On `PostToolUse` for `Bash`: check this yourself before you go on: "
+            "Did you read the diff?") in context
+    # A multi-line command stays a command block rather than one unreadable line.
+    assert "- On `SessionStart`: run from `adapter`:\n\n  ```sh\n  make\n  make test\n  ```" in context
+    # The declared hooks file is reached by the declaration, so it is not also called unnamed.
+    assert "- `adapter/hooks.json`" not in context
 
 
 def test_cli_emits_and_exits_zero(tmp_path):

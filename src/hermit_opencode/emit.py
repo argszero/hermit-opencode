@@ -192,19 +192,74 @@ def other_files_section(bundle: Bundle, folder: str, names: list) -> str:
     return "Other files of this adapter (read one when it is relevant):\n" + "\n".join(listed)
 
 
+def hooks_section(bundle: Bundle, folder: str) -> str:
+    """The adapter's lifecycle hooks, as the agent can do them itself.
+
+    OpenCode reads no hook file and runs no hook of a project's, so every hook the adapter
+    declares is one the session has to do instead. hermit's adapter contract says what to
+    write in that case (`docs/framework/adapter.md`: "Write the hooks the host runs, each
+    command run from `hermit/<id>/`; name the others in the context (a command to run, a
+    `prompt` hook's check to make at that moment)"), and its OpenCode host composes exactly
+    this section (`hermit/hosts/inputs.py:440-453`, over `_hook_line`).
+    """
+    lines = hook_lines(bundle, folder)
+    if not lines:
+        return ""
+    declared = bundle.manifest.get("hooks")
+    source = _norm(declared) if isinstance(declared, str) else "hooks"
+    return (f"Hooks this agent does not run by itself (from `{folder}/{source}`): at each of these "
+            "moments, do it yourself:\n" + "\n".join(lines))
+
+
+def hook_lines(bundle: Bundle, folder: str) -> list:
+    """One line per declared hook, in the order the hooks file lists them."""
+    out = []
+    for event, groups in (bundle.hooks or {}).items():
+        for group in groups if isinstance(groups, list) else []:
+            if not isinstance(group, dict):
+                continue
+            when = f"`{event}`" + (f" for `{group['matcher']}`" if group.get("matcher") else "")
+            for hook in group.get("hooks") or []:
+                if isinstance(hook, dict):
+                    out.append(_hook_line(when, hook, folder))
+    return out
+
+
+def _hook_line(when: str, hook: dict, folder: str) -> str:
+    """A hook the host does not run, as the session can act on it: a command or a check."""
+    command = hook.get("command")
+    if hook.get("type") == "command" and isinstance(command, str):
+        body = command.strip()
+        if "\n" in body:
+            quoted = "\n".join("  " + line for line in body.splitlines())
+            return f"- On {when}: run from `{folder}`:\n\n  ```sh\n{quoted}\n  ```"
+        return f"- On {when}: run `cd {folder} && {body}`"
+    prompt = hook.get("prompt")
+    if isinstance(prompt, str) and prompt.strip():
+        return f"- On {when}: check this yourself before you go on: {' '.join(prompt.split())}"
+    # A hook of a type this file cannot turn into an instruction (`async`, `agent`): still
+    # named, because leaving it out is the defect this section exists to fix.
+    return (f"- On {when}: a `{hook.get('type')}` hook this configuration cannot carry: arrange it "
+            "yourself if it matters")
+
+
 def adapter_context(bundle: Bundle, folder: str, context: str, unnamed: list) -> str:
     """The context this tool writes: where the adapter's files are, then the adapter's own
-    context, then the files no export connects.
+    context, then the hooks no host runs, then the files no export connects.
 
-    The same three parts, in the same order, are what a `hermit deploy` workspace's context
-    is built from (`hermit/hosts/opencode.py:53`: `folder_note`, the rendered context, then
-    `resources`). The report's `unnamed_files` is read by whoever runs the conversion; this
-    file is what the session itself reads when it starts, so a file named only in the report
-    is a file nothing that acts has been told about.
+    The same parts, in the same order, are what a `hermit deploy` workspace's context is
+    built from (`hermit/hosts/opencode.py:53`: `folder_note`, the rendered context, then
+    `resources` — skills, roles, hooks, then the other files). The report's `omitted` and
+    `unnamed_files` are read by whoever runs the conversion; this file is what the session
+    itself reads when it starts, so a part named only in the report is a part nothing that
+    acts has been told about.
     """
     parts = [folder_note(folder)]
     if bundle.has_context:
         parts.append(context.strip())
+    hooks = hooks_section(bundle, folder)
+    if hooks:
+        parts.append(hooks)
     if unnamed:
         parts.append(other_files_section(bundle, folder, unnamed))
     return "\n\n".join(parts) + "\n"

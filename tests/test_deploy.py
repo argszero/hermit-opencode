@@ -144,6 +144,28 @@ def test_deploy_refuses_hooks_before_writing(tmp_path):
     assert deploy(adapter, tmp_path / "w2", allow_lossy=True)["omitted"] == ["hooks"]
 
 
+def test_the_deployed_context_names_the_hooks_it_omits(tmp_path):
+    """A hook `deploy` drops under `--allow-lossy` is named where the session reads it.
+
+    `convert` writes the same section with `adapter/`; this is the folder note's other half,
+    because the copy sits at `.opencode/adapter/` in a project and a command the context
+    tells the session to run from the wrong directory is worse than no line at all.
+    """
+    import shutil
+    adapter = tmp_path / "adapter"
+    shutil.copytree(EXAMPLE, adapter)
+    (adapter / "hooks.json").write_text(json.dumps({"hooks": {"PostToolUse": [
+        {"matcher": "Bash", "hooks": [{"type": "command", "command": "./check.sh"}]}]}}))
+    (adapter / "exports.yaml").write_text((adapter / "exports.yaml").read_text() + "hooks: hooks.json\n")
+    workspace = tmp_path / "project"
+    result = deploy(adapter, workspace, allow_lossy=True)
+    assert result["omitted"] == ["hooks"]
+    context = (workspace / ".opencode" / "context.md").read_text()
+    assert ("Hooks this agent does not run by itself (from `.opencode/adapter/hooks.json`): "
+            "at each of these moments, do it yourself:") in context
+    assert "- On `PostToolUse` for `Bash`: run `cd .opencode/adapter && ./check.sh`" in context
+
+
 def test_deploy_refuses_an_adapter_that_is_not_plugin_portable(tmp_path):
     from hermit_opencode import Unsupported as Refusal
     adapter = tmp_path / "adapter"

@@ -23,7 +23,8 @@ that copy at `adapter/` in its own output directory; [`deploy`](#deploy-into-a-w
 puts it at `.opencode/adapter/` inside your project, where a directory named
 `adapter/` may already be yours. Because the copy travels whole, the context file
 is not `ADAPTER.md` verbatim: it says where that copy is, then the adapter's own
-text, then every carried file no export reaches.
+text, then each lifecycle hook no host runs, then every carried file no export
+reaches.
 
 ## Why not just `hermit convert`?
 
@@ -71,7 +72,7 @@ Install the wheel attached to the [latest
 release](https://github.com/argszero/hermit-opencode/releases):
 
 ```bash
-pip install https://github.com/argszero/hermit-opencode/releases/download/0.2.8/hermit_opencode-0.2.8-py3-none-any.whl
+pip install https://github.com/argszero/hermit-opencode/releases/download/0.2.9/hermit_opencode-0.2.9-py3-none-any.whl
 ```
 
 This is the path to prefer: one HTTP download, no `git` binary, no git endpoint
@@ -154,7 +155,8 @@ out/
   opencode.json          the configuration
   hermit-opencode.json   which adapter, which layout, which converter
   .opencode/context.md   the copy's folder, the adapter's context,
-                         and the files nothing connects   (only if it has a context)
+                         the dropped hooks, and the files
+                         nothing connects                (only if it has a context)
   .opencode/skills/      one directory per skill          (only if it declares skills)
   .opencode/agents/      one file per subagent            (only if it declares roles)
   adapter/               the whole adapter, embedded
@@ -166,6 +168,7 @@ files no export connects — Claude Code through a `SessionStart` hook, the othe
 three under `unnamed_files`. This tool emits no such hook and does the other half:
 `.opencode/context.md` opens with where the copy is (`adapter/`, or
 `.opencode/adapter/` under `deploy`), then the adapter's own `ADAPTER.md`, then
+each lifecycle hook no host runs (a command to run, a `prompt` hook's check), then
 every carried file no export reaches, each with the line its own author wrote for
 a reader. Converted from hermit's example adapter, that file reads like this —
 the folder note is one long line in the file, wrapped here to fit the page:
@@ -182,18 +185,22 @@ Other files of this adapter (read one when it is relevant):
 - `adapter/README.md`: File interface example
 ```
 
-Those three parts, in that order, are what hermit's own deployment builds for a
+Those parts, in that order, are what hermit's own deployment builds for a
 workspace (`hermit/hosts/opencode.py`, from `hermit.hosts.inputs` `folder_note`,
-the rendered context and `resources`). The same list is the report's
-`unnamed_files`, under hermit's name, for whoever runs the conversion. What counts
+the rendered context and `resources`, which names skills, roles, the hooks the
+host does not run, then the other files). The example adapter declares no hooks,
+so its context has three parts and one that declares them has a fourth. The same
+file list is the report's `unnamed_files`, under hermit's name, for whoever runs
+the conversion. What counts
 as connected is what the configuration actually reaches — the context, the skill
 directories, the role files, each tool's entrypoint, and the manifest `hermit
 serve` reads. Everything else in `adapter/` (`EVOLVER.md`, `README.md`, a data
 directory) is carried into your project and reached by nothing, which is why the
 context names it: a file named only in the report is a file nothing that acts has
 been told about. Hooks are the one part named for a different reason: refused
-unless you pass `--allow-lossy`, and then listed under `omitted` — the same
-refusal hermit's own `refuse()` applies to all four targets
+unless you pass `--allow-lossy`, and then listed under `omitted` **and** named in
+the context, each with what to do at that moment — the same refusal hermit's own
+`refuse()` applies to all four targets
 (`hermit/plugins/common.py:89`, "no plugin carries an adapter's hooks yet").
 
 An adapter with no `ADAPTER.md` gets no `instructions` entry and no context file,
@@ -240,8 +247,9 @@ codex` or `--host claude-code` connects those in a workspace. An adapter whose
 template declares **`plugin-portable: false`** is refused too: its per-task
 context is computed by the harness before the agent's first model call, and an
 installed configuration has no such moment. Both are refused *before* anything
-is written, and `--allow-lossy` converts anyway and lists what was left out
-under `omitted`.
+is written, and `--allow-lossy` converts anyway, lists what was left out under
+`omitted`, and names each dropped hook in the context, with what to do at that
+moment instead.
 
 Re-running into the same output replaces only what it generated, so an adapter
 that loses a skill or a role loses it in the output too — and the tool-call log
@@ -311,7 +319,8 @@ none of them is implied by the four parts above:
   through `instructions`, which OpenCode combines with your `AGENTS.md` — so your
   file is never edited and never needs merging.
 - **No lifecycle `hooks`** — refused, as `convert` refuses them, unless you pass
-  `--allow-lossy`, in which case they are listed under `omitted`.
+  `--allow-lossy`, in which case they are listed under `omitted` and named in the
+  context, each with what to do at that moment.
 - **No container isolation and no per-task `context_tool`** — those belong to
   hermit's session machinery, not to a host configuration.
 
@@ -326,7 +335,7 @@ python -m venv .venv && ./.venv/bin/pip install -e ".[test]"
 ./.venv/bin/python -m pytest tests/ -v
 ```
 
-**1. The suite: 31 passed, no network, no hermit installed.**
+**1. The suite: 34 passed, no network, no hermit installed.**
 
 ```text
 tests/test_deploy.py::test_deploy_writes_the_four_parts_in_place PASSED
@@ -336,6 +345,7 @@ tests/test_deploy.py::test_a_second_deploy_changes_nothing_it_generated PASSED
 tests/test_deploy.py::test_deploy_refuses_a_config_it_cannot_merge_into PASSED
 tests/test_deploy.py::test_deploy_refuses_an_opencode_json_that_is_not_json PASSED
 tests/test_deploy.py::test_deploy_refuses_hooks_before_writing PASSED
+tests/test_deploy.py::test_the_deployed_context_names_the_hooks_it_omits PASSED
 tests/test_deploy.py::test_deploy_refuses_an_adapter_that_is_not_plugin_portable PASSED
 tests/test_deploy.py::test_deploy_refuses_a_workspace_inside_the_adapter PASSED
 tests/test_deploy.py::test_cli_deploys_and_the_old_positional_spelling_still_converts PASSED
@@ -355,6 +365,7 @@ tests/test_emit.py::test_names_the_files_no_export_connects PASSED
 tests/test_emit.py::test_unnamed_files_leaves_out_what_is_not_carried_or_is_the_harnesss PASSED
 tests/test_emit.py::test_the_context_names_the_files_no_export_connects PASSED
 tests/test_emit.py::test_the_context_lists_sixty_files_and_counts_the_rest PASSED
+tests/test_emit.py::test_the_context_names_the_hooks_the_session_must_run_itself PASSED
 tests/test_emit.py::test_cli_emits_and_exits_zero PASSED
 tests/test_emit.py::test_cli_reports_a_bad_adapter_with_exit_2 PASSED
 tests/test_emit.py::test_emitted_config_validates_against_the_opencode_schema PASSED
@@ -375,6 +386,14 @@ reaches the session, as the context's third part, and stops at sixty files with 
 count of the rest — and the first `deploy` case repeats the first of them against the
 folder note a workspace needs (`.opencode/adapter/`), while the second asserts the
 list the note carries is also in `deploy`'s own report, under `unnamed_files`.
+
+The two `hooks`-in-the-context cases are this package's own, and they are the ones
+that hold the middle part above in place: a command hook becomes a command to run
+from the copy's folder (a `cd adapter && …` line, or a fenced block when it is
+several lines), a `prompt` hook becomes the check it asks for, and the `deploy`
+case repeats the same assertion against `.opencode/adapter/`, so a session is never
+told to run a command from a directory that is not there. Against 0.2.8's source
+both fail on the assertion that names the section, not on a missing symbol.
 
 `python -c "import hermit"` in that venv raises `ModuleNotFoundError`. That is
 the zero-dependency claim, measured rather than asserted — but run it from this
@@ -483,12 +502,15 @@ recommendation rests on.
 **6. The install command at the top of this page, from a clean virtualenv — both
 commands.** 0.2.2 through 0.2.5 changed documentation only, so the runtime readings
 below were taken on 0.2.1 and re-taken on each later release with the same result;
-the version here is the one you get from the URL at the top. Two releases since
+the version here is the one you get from the URL at the top. Four releases since
 have changed the code. 0.2.6 added one field to the `convert` report and moved no
 file. 0.2.8 adds one field, `unnamed_files`, to `deploy`'s report, and moves no file
 either: deploying the example adapter with the 0.2.7 source and with the 0.2.8
 source, then running `diff -r` over the two workspaces, reports the `converter`
-string and nothing else. 0.2.7 changes exactly one file and nothing else — `.opencode/context.md`,
+string and nothing else. 0.2.9 names an adapter's dropped hooks in
+`.opencode/context.md`, and moves no file either: converting an adapter that
+declares no hooks with the 0.2.8 wheel and with the 0.2.9 source gives the same
+bytes (`diff -r` over the two output directories, no difference at all). 0.2.7 changes exactly one file and nothing else — `.opencode/context.md`,
 which is now composed from three parts instead of being the adapter's text
 verbatim: converting this same adapter with the 0.2.6 wheel and with 0.2.7 gives
 byte-identical output apart from that file and the `converter` string in
@@ -519,7 +541,8 @@ EXIT CODE: 0
 
 That block is the 0.2.7 wheel's output, kept as it was taken. 0.2.8 prints the
 same line with one more key in it, `"unnamed_files":
-[".hermit/EVOLVER.md", "README.md"]`.
+[".hermit/EVOLVER.md", "README.md"]`, and 0.2.9 prints that same 0.2.8 line: an
+adapter that declares no hooks gains nothing in the report.
 
 `PyYAML 6.0.4` there is a dependency actually fetched from PyPI, not one
 inherited from the host — this whole series runs with `PYTHONPATH` cleared, for
@@ -538,8 +561,10 @@ anywhere in it. `deploy` was then measured through the same three steps.
 
 A project holding `main.py` and its own `AGENTS.md` was adopted with `--force`, by
 the 0.2.6 build under test — 0.2.7 changes only `.opencode/context.md` of what this
-item reads, and 0.2.8 only adds `unnamed_files` to the report, so the server
-command, the workspace layout and the audit log are as below:
+item reads, 0.2.8 only adds `unnamed_files` to the report, and 0.2.9 only adds the
+hooks section to that same context file — which this adapter, declaring no hooks,
+does not gain — so the server command, the workspace layout and the audit log are
+as below:
 
 ```text
 $ hermit-opencode deploy tests/assets/file_adapter --workspace gate-ws --force
@@ -768,7 +793,7 @@ actually do, they come out like this:
 | §3, running tasks with harness adapters | the half hermit lacks: with no OpenCode `convert` target, a configuration OpenCode loads is what this tool writes |
 | §3, deploying trained adapters | `deploy` writes the workspace; upstream's own `deploy --host opencode` writes a different `mcp` shape, in the table below |
 | §3, an end-to-end OpenCode example | **not answered**, neither here nor there: this page's verification is two workspaces compared with `opencode agent list`, not a training run |
-| §5, a file "left out without notice" | answered for the adapters this tool carries: both `convert` and `deploy` name the carried files no export connects, in the context the session reads |
+| §5, a part "left out without notice" | answered for the adapters this tool carries: both `convert` and `deploy` name the carried files no export connects and the hooks no host runs, in the context the session reads |
 | §5, "report every file left out, as `convert` does under `omitted`" | answered for the two commands this package ships: both report `omitted` and `unnamed_files`, and `deploy` also names the same files in the context |
 | §5, undeclared files at the paths the agent saw | not answered: what this tool carries lands under `adapter/`, one directory below where the agent saw it (`.opencode/adapter/` under `deploy`) |
 | §5, what reaches the agent under each host, with a test | written here for OpenCode alone, and the test is this package's own suite |

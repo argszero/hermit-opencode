@@ -155,8 +155,9 @@ def deploy(adapter: Path, workspace: Path, *, allow_lossy: bool = False, force: 
         for name, native in roles.items():
             text = text.replace(f"`{name}`", f"`{native}`")
         (workspace / CONTEXT).parent.mkdir(parents=True, exist_ok=True)
-        # The same three parts `convert` writes, with this tree's own folder: the adapter's
-        # copy is at `.opencode/adapter/` here, so that is the folder the note must name.
+        # The same parts `convert` writes, with this tree's own folder: the adapter's copy is
+        # at `.opencode/adapter/` here, so that is the folder the note, the hooks and the file
+        # list must all name.
         (workspace / CONTEXT).write_text(
             adapter_context(bundle, WORKSPACE_ADAPTER, text, unnamed))
     for role in bundle.roles:
