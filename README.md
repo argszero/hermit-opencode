@@ -765,7 +765,7 @@ hermit/plugins/` matches nothing at either commit.
 
 *What the roadmap still tracks.* #35 is closed, but hermit's roadmap issue
 [#37](https://github.com/Infini-AI-Lab/hermit/issues/37) is open, and the two
-sections that name this work, read 2026-11-28, are:
+sections that name this work — all nine of their boxes, read 2026-12-04 — are:
 
 > **3. More Agent Integrations**
 >
@@ -775,6 +775,7 @@ sections that name this work, read 2026-11-28, are:
 > - [ ] Support deploying trained adapters to OpenCode.
 > - [ ] Provide an end-to-end OpenCode example covering training, evaluation,
 >   and deployment.
+> - [ ] Add further agent integrations as targets are identified.
 >
 > **5. Deployment That Matches Training** — Make a deployed or converted adapter
 > give the agent what it had during training.
@@ -784,6 +785,13 @@ sections that name this work, read 2026-11-28, are:
 >   left out without notice.
 > - [ ] Report every adapter file a deployment or conversion leaves out, as
 >   `convert` does under `omitted`.
+> - [ ] Let an adapter's undeclared files reach the deployed workspace at the
+>   paths the agent saw during training.
+> - [ ] Align the examples' own delivery modes (such as OfficeQA's `deploy:
+>   adapter`) with `hermit deploy`, so a training run and a deployment share one
+>   definition.
+> - [ ] Document what reaches the agent under each host, with a test that a
+>   deployed adapter matches its training-time delivery.
 
 Every box quoted above is unchecked. Read against what this page's two commands
 actually do, they come out like this:
@@ -793,14 +801,34 @@ actually do, they come out like this:
 | §3, running tasks with harness adapters | the half hermit lacks: with no OpenCode `convert` target, a configuration OpenCode loads is what this tool writes |
 | §3, deploying trained adapters | `deploy` writes the workspace; upstream's own `deploy --host opencode` writes a different `mcp` shape, in the table below |
 | §3, an end-to-end OpenCode example | **not answered**, neither here nor there: this page's verification is two workspaces compared with `opencode agent list`, not a training run |
+| §3, further agent integrations | outside this package: a further `convert` target is a core emitter, and `EMITTERS` in `hermit/plugins/__init__.py` is a four-entry literal with no registration point (read 2026-12-04) |
 | §5, a part "left out without notice" | answered for the adapters this tool carries: both `convert` and `deploy` name the carried files no export connects and the hooks no host runs, in the context the session reads |
 | §5, "report every file left out, as `convert` does under `omitted`" | answered for the two commands this package ships: both report `omitted` and `unnamed_files`, and `deploy` also names the same files in the context |
-| §5, undeclared files at the paths the agent saw | not answered: what this tool carries lands under `adapter/`, one directory below where the agent saw it (`.opencode/adapter/` under `deploy`) |
+| §5, undeclared files at the paths the agent saw | **an upstream box, not this package's**: the adapter format has no field naming a training-time path, so a deployment has nothing to restore from — the readings are below |
+| §5, align the examples' delivery modes with `hermit deploy` | outside this package: the examples are upstream's tree, and their `deploy:` modes are read by upstream's Trainer |
 | §5, what reaches the agent under each host, with a test | written here for OpenCode alone, and the test is this package's own suite |
 
-One of those rows is the honest gap rather than a promise: nothing here puts an
-undeclared file back at its training-time path. That is one file's work, and it is
-not done.
+One row above is not this package's to answer, and saying so is a correction of
+this page rather than a claim about the code. **§5's third box is an upstream
+box.** The adapter format gives an adapter no field naming a training-time path
+at all — `docs/framework/adapter-manifest.md` declares exports, learnable and
+fixed paths and `internal` globs, every one of them relative to the adapter root —
+so a deployment has nothing to restore a path *from*, and an extension that
+invented one would be inventing the adapter's training history.
+
+Upstream's own host states the convention instead of a restoration: "an adapter's
+roles and hooks stay files of its copy, which `AGENTS.md` names with what to do
+with them" (`hermit/hosts/opencode.py`, read 2026-12-04), and its command
+reference adds that "the agent's context says where the adapter's copy is (paths
+in its instructions, skills and roles are relative to that folder)"
+(`docs/framework/commands.md`, same read). This package does the same one
+directory over — `adapter/` under `convert`, `.opencode/adapter/` under `deploy` —
+and on purpose: `deploy.py` namespaces its copy because "`adapter/` at a project
+root is a name a project may already be using", and its record sits under
+`.opencode/` for the same reason, "a workspace is the user's, so nothing this tool
+owns sits at its root". So an undeclared file reaches the agent the way upstream
+intends it to: copied into the adapter's folder and named in the context, not
+restored to a path the adapter never recorded.
 
 *What `deploy` still does differently.* One `lean_swarm` adapter into two empty
 workspaces, upstream's `hermit deploy --host opencode` on one side and this
