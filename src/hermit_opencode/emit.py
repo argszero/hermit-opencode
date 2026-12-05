@@ -265,6 +265,20 @@ def adapter_context(bundle: Bundle, folder: str, context: str, unnamed: list) ->
     return "\n\n".join(parts) + "\n"
 
 
+def context_speaks(bundle: Bundle, folder: str, unnamed: list) -> bool:
+    """Whether the context says more than where the adapter's copy is.
+
+    The folder note alone is not worth an `instructions` entry: it names the copy and
+    nothing in it. An adapter with no `ADAPTER.md` still has something a session cannot
+    learn any other way when it dropped a hook or carries a file no export connects, and
+    until 0.2.10 both call sites asked `Bundle.has_context` and composed nothing at all, so
+    those parts reached the report (`omitted`, `unnamed_files`) and stopped there. hermit
+    writes its own block for every adapter, context or none
+    (`hermit/hosts/opencode.py:52`), which is the reading this condition follows.
+    """
+    return bundle.has_context or bool(hook_lines(bundle, folder)) or bool(unnamed)
+
+
 def subagent_files(root: Path, directory: str) -> list:
     """One entry per subagent: `<name>.md` with name and description in frontmatter,
     or `<name>/AGENT.md`, named by its directory."""
@@ -467,13 +481,14 @@ def build(adapter: Path, output: Path, *, allow_lossy: bool = False) -> dict:
     context = bundle.context
     for name, native in roles.items():
         context = context.replace(f"`{name}`", f"`{native}`")
-    # Written only when the adapter has a context, as before; what it carries that no export
-    # connects is named inside it rather than in a file of its own, because the report that
-    # lists them is read by whoever converts, and this file is read by the session.
+    # What the copy carries that no export connects is named inside it rather than in a file of
+    # its own, because the report that lists them is read by whoever converts, and this file is
+    # read by the session.
     unnamed = unnamed_files(bundle)
+    carries = context_speaks(bundle, ADAPTER_DIR, unnamed)
 
     config = {"$schema": SCHEMA}
-    if bundle.has_context:
+    if carries:
         (output / CONTEXT).parent.mkdir(parents=True, exist_ok=True)
         (output / CONTEXT).write_text(adapter_context(bundle, ADAPTER_DIR, context, unnamed))
         config["instructions"] = [CONTEXT]
@@ -493,7 +508,7 @@ def build(adapter: Path, output: Path, *, allow_lossy: bool = False) -> dict:
     return {"target": "opencode", "adapter_id": bundle.id, "version": bundle.version, "layout": bundle.layout,
             "output": str(output), "plugin": str(output),
             "install": [f"cp -R {output}/. /path/to/your/project/", "cd /path/to/your/project && opencode"],
-            "context": CONTEXT if bundle.has_context else None,
+            "context": CONTEXT if carries else None,
             "skills": skills, "roles": roles,
             "server_name": bundle.server if bundle.tools else None,
             "tools": [t["name"] for t in bundle.tools],

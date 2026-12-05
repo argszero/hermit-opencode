@@ -259,3 +259,58 @@ def test_the_deploy_report_names_the_files_no_export_connects(tmp_path):
     context = (tmp_path / "project" / ".opencode" / "context.md").read_text()
     for name in result["unnamed_files"]:
         assert f"- `.opencode/adapter/{name}`:" in context, f"{name} is in the report but not in the note"
+
+
+def test_the_deployed_context_names_its_files_without_an_adapter_context(tmp_path):
+    """An adapter with no `ADAPTER.md` still deploys a context, in this tree's own folder.
+
+    `deploy` asked `has_context` before composing anything, so the files it had just copied
+    under `.opencode/adapter/` were named in the report and nowhere the session reads.
+    """
+    import shutil
+
+    adapter = tmp_path / "adapter"
+    shutil.copytree(EXAMPLE, adapter)
+    (adapter / "ADAPTER.md").write_text("")
+    result = deploy(adapter, tmp_path / "project")
+    assert result["context"] == ".opencode/context.md"
+    config = json.loads((tmp_path / "project" / "opencode.json").read_text())
+    assert config["instructions"] == [".opencode/context.md"]
+    context = (tmp_path / "project" / ".opencode" / "context.md").read_text()
+    assert context.startswith("This adapter's files are in `.opencode/adapter/`.")
+    for name in result["unnamed_files"]:
+        assert f"- `.opencode/adapter/{name}`:" in context, f"{name} is in the report but not in the note"
+    assert "`adapter/`" not in context, "the note must name this tree's copy, not convert's"
+
+
+def test_the_deployed_context_names_the_hooks_of_a_context_less_adapter(tmp_path):
+    """A dropped hook is named even when the adapter has no context of its own to carry."""
+    import shutil
+
+    adapter = tmp_path / "adapter"
+    shutil.copytree(EXAMPLE, adapter)
+    (adapter / "ADAPTER.md").write_text("")
+    for name in ("README.md", ".hermit/EVOLVER.md"):
+        (adapter / name).unlink()
+    (adapter / "hooks.json").write_text(json.dumps({"hooks": {"PostToolUse": [
+        {"matcher": "Bash", "hooks": [{"type": "command", "command": "./check.sh"}]}]}}))
+    (adapter / "exports.yaml").write_text((adapter / "exports.yaml").read_text() + "hooks: hooks.json\n")
+    result = deploy(adapter, tmp_path / "project", allow_lossy=True)
+    assert result["omitted"] == ["hooks"] and result["unnamed_files"] == []
+    context = (tmp_path / "project" / ".opencode" / "context.md").read_text()
+    assert "- On `PostToolUse` for `Bash`: run `cd .opencode/adapter && ./check.sh`" in context
+
+
+def test_deploy_writes_no_context_when_there_is_nothing_beyond_the_copy(tmp_path):
+    """No context, no dropped hook, no unnamed file: nothing to add, so no `instructions` entry."""
+    import shutil
+
+    adapter = tmp_path / "adapter"
+    shutil.copytree(EXAMPLE, adapter)
+    (adapter / "ADAPTER.md").write_text("")
+    for name in ("README.md", ".hermit/EVOLVER.md"):
+        (adapter / name).unlink()
+    result = deploy(adapter, tmp_path / "project")
+    assert result["context"] is None
+    assert "instructions" not in json.loads((tmp_path / "project" / "opencode.json").read_text())
+    assert not (tmp_path / "project" / ".opencode" / "context.md").exists()

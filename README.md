@@ -72,7 +72,7 @@ Install the wheel attached to the [latest
 release](https://github.com/argszero/hermit-opencode/releases):
 
 ```bash
-pip install https://github.com/argszero/hermit-opencode/releases/download/0.2.9/hermit_opencode-0.2.9-py3-none-any.whl
+pip install https://github.com/argszero/hermit-opencode/releases/download/0.2.10/hermit_opencode-0.2.10-py3-none-any.whl
 ```
 
 This is the path to prefer: one HTTP download, no `git` binary, no git endpoint
@@ -156,7 +156,7 @@ out/
   hermit-opencode.json   which adapter, which layout, which converter
   .opencode/context.md   the copy's folder, the adapter's context,
                          the dropped hooks, and the files
-                         nothing connects                (only if it has a context)
+                         nothing connects          (when it has something to say)
   .opencode/skills/      one directory per skill          (only if it declares skills)
   .opencode/agents/      one file per subagent            (only if it declares roles)
   adapter/               the whole adapter, embedded
@@ -203,10 +203,14 @@ the context, each with what to do at that moment — the same refusal hermit's o
 `refuse()` applies to all four targets
 (`hermit/plugins/common.py:89`, "no plugin carries an adapter's hooks yet").
 
-An adapter with no `ADAPTER.md` gets no `instructions` entry and no context file,
-and so names nothing this way: its `unnamed_files` are then reported and not
-named. The list also stops at 60 files and counts the rest, so a large adapter's
-context stays readable.
+An adapter with no `ADAPTER.md` is not therefore silent: the file is written
+whenever it says more than where the copy is. The folder note alone is not worth
+an `instructions` entry, but an adapter that dropped a hook, or carries a file no
+export connects, still has a part the report names and the session would otherwise
+never read. Only an adapter with nothing beyond its own copy — no context text, no
+dropped hook, no unnamed file — gets no `instructions` entry and no context file.
+The list also stops at 60 files and counts the rest, so a large adapter's context
+stays readable.
 
 Then:
 
@@ -335,7 +339,7 @@ python -m venv .venv && ./.venv/bin/pip install -e ".[test]"
 ./.venv/bin/python -m pytest tests/ -v
 ```
 
-**1. The suite: 34 passed, no network, no hermit installed.**
+**1. The suite: 39 passed, no network, no hermit installed.**
 
 ```text
 tests/test_deploy.py::test_deploy_writes_the_four_parts_in_place PASSED
@@ -353,8 +357,13 @@ tests/test_deploy.py::test_cli_reports_a_refused_workspace_with_exit_2 PASSED
 tests/test_deploy.py::test_the_deployed_config_validates_against_the_opencode_schema PASSED
 tests/test_deploy.py::test_the_deployed_context_names_its_own_copy PASSED
 tests/test_deploy.py::test_the_deploy_report_names_the_files_no_export_connects PASSED
+tests/test_deploy.py::test_the_deployed_context_names_its_files_without_an_adapter_context PASSED
+tests/test_deploy.py::test_the_deployed_context_names_the_hooks_of_a_context_less_adapter PASSED
+tests/test_deploy.py::test_deploy_writes_no_context_when_there_is_nothing_beyond_the_copy PASSED
 tests/test_emit.py::test_opencode_carries_every_part PASSED
-tests/test_emit.py::test_opencode_without_context_writes_no_instructions PASSED
+tests/test_emit.py::test_opencode_without_context_still_names_the_files_nothing_connects PASSED
+tests/test_emit.py::test_opencode_without_context_still_names_the_hooks_it_omits PASSED
+tests/test_emit.py::test_an_adapter_with_nothing_beyond_its_copy_gets_no_context_file PASSED
 tests/test_emit.py::test_opencode_keeps_the_audit_log_of_an_earlier_conversion PASSED
 tests/test_emit.py::test_reads_the_pre_0_1_layout PASSED
 tests/test_emit.py::test_a_directory_that_is_not_an_adapter_is_reported PASSED
@@ -394,6 +403,14 @@ several lines), a `prompt` hook becomes the check it asks for, and the `deploy`
 case repeats the same assertion against `.opencode/adapter/`, so a session is never
 told to run a command from a directory that is not there. Against 0.2.8's source
 both fail on the assertion that names the section, not on a missing symbol.
+
+The `context`-less cases on each side are 0.2.10's, and they are the other half of
+that parity: an adapter with no `ADAPTER.md` still gets `.opencode/context.md` when
+it dropped a hook or carries a file no export connects — the two parts that used to
+stop at the report — under each command's own folder. Against 0.2.9's source the
+first three fail on the missing file, or on the missing `instructions` key in
+`opencode.json`; the ones asserting that an adapter with nothing beyond its copy
+gets nothing pass on both trees, because that is the direction 0.2.9 already had.
 
 `python -c "import hermit"` in that venv raises `ModuleNotFoundError`. That is
 the zero-dependency claim, measured rather than asserted — but run it from this
@@ -502,7 +519,7 @@ recommendation rests on.
 **6. The install command at the top of this page, from a clean virtualenv — both
 commands.** 0.2.2 through 0.2.5 changed documentation only, so the runtime readings
 below were taken on 0.2.1 and re-taken on each later release with the same result;
-the version here is the one you get from the URL at the top. Four releases since
+the version here is the one you get from the URL at the top. Five releases since
 have changed the code. 0.2.6 added one field to the `convert` report and moved no
 file. 0.2.8 adds one field, `unnamed_files`, to `deploy`'s report, and moves no file
 either: deploying the example adapter with the 0.2.7 source and with the 0.2.8
@@ -510,7 +527,12 @@ source, then running `diff -r` over the two workspaces, reports the `converter`
 string and nothing else. 0.2.9 names an adapter's dropped hooks in
 `.opencode/context.md`, and moves no file either: converting an adapter that
 declares no hooks with the 0.2.8 wheel and with the 0.2.9 source gives the same
-bytes (`diff -r` over the two output directories, no difference at all). 0.2.7 changes exactly one file and nothing else — `.opencode/context.md`,
+bytes (`diff -r` over the two output directories, no difference at all). 0.2.10
+writes `.opencode/context.md` for an adapter with no `ADAPTER.md` too, when it has
+something else to name — a dropped hook, a file no export connects — and moves no
+file either: converting the example adapter, which has an `ADAPTER.md`, with the
+0.2.9 source and with the 0.2.10 source gives the same bytes apart from the
+`converter` string (`diff -r` over the two output directories). 0.2.7 changes exactly one file and nothing else — `.opencode/context.md`,
 which is now composed from three parts instead of being the adapter's text
 verbatim: converting this same adapter with the 0.2.6 wheel and with 0.2.7 gives
 byte-identical output apart from that file and the `converter` string in
@@ -542,7 +564,9 @@ EXIT CODE: 0
 That block is the 0.2.7 wheel's output, kept as it was taken. 0.2.8 prints the
 same line with one more key in it, `"unnamed_files":
 [".hermit/EVOLVER.md", "README.md"]`, and 0.2.9 prints that same 0.2.8 line: an
-adapter that declares no hooks gains nothing in the report.
+adapter that declares no hooks gains nothing in the report. 0.2.10 prints it too:
+this adapter has an `ADAPTER.md`, so the rule that changed is one it never
+depends on.
 
 `PyYAML 6.0.4` there is a dependency actually fetched from PyPI, not one
 inherited from the host — this whole series runs with `PYTHONPATH` cleared, for
@@ -561,10 +585,11 @@ anywhere in it. `deploy` was then measured through the same three steps.
 
 A project holding `main.py` and its own `AGENTS.md` was adopted with `--force`, by
 the 0.2.6 build under test — 0.2.7 changes only `.opencode/context.md` of what this
-item reads, 0.2.8 only adds `unnamed_files` to the report, and 0.2.9 only adds the
+item reads, 0.2.8 only adds `unnamed_files` to the report, 0.2.9 only adds the
 hooks section to that same context file — which this adapter, declaring no hooks,
-does not gain — so the server command, the workspace layout and the audit log are
-as below:
+does not gain — and 0.2.10 writes that file for an adapter with no `ADAPTER.md` at
+all, which this one has — so the server command, the workspace layout and the audit
+log are as below:
 
 ```text
 $ hermit-opencode deploy tests/assets/file_adapter --workspace gate-ws --force

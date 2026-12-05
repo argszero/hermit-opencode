@@ -24,8 +24,8 @@ import shutil
 
 from . import __version__ as CONVERTER_VERSION
 from .emit import (AUDIT_DIR, AUDIT_LOG, CONFIG, CONTEXT, DIR, IGNORED, RECORD, SCHEMA,
-                   SERVER_COMMAND, Unsupported, adapter_context, agent_file, copy_skills, load,
-                   role_body, unnamed_files, write_json)
+                   SERVER_COMMAND, Unsupported, adapter_context, agent_file, context_speaks,
+                   copy_skills, load, role_body, unnamed_files, write_json)
 
 # This converter's record inside a workspace, and the only marker that makes one ours.
 # Namespaced: a workspace is the user's, so nothing this tool owns sits at its root.
@@ -54,10 +54,10 @@ def _read_config(path: Path) -> dict:
     return data
 
 
-def _targets(bundle, roles: dict) -> list:
+def _targets(bundle, roles: dict, writes_context: bool) -> list:
     """The workspace-relative paths this deploy writes, in a stable order."""
     names = [CONFIG, WORKSPACE_RECORD, WORKSPACE_ADAPTER]
-    if bundle.has_context:
+    if writes_context:
         names.append(CONTEXT)
     names.extend(f"{DIR}/agents/{native}.md" for native in roles.values())
     names.extend(f"{DIR}/skills/{skill}" for skill in _skill_names(bundle))
@@ -119,6 +119,12 @@ def deploy(adapter: Path, workspace: Path, *, allow_lossy: bool = False, force: 
     record_path = workspace / WORKSPACE_RECORD
     previous = json.loads(record_path.read_text()) if record_path.is_file() else {}
     roles = {role["name"]: agent_file(role, role_body(bundle.adapter, role))[0] for role in bundle.roles}
+    # Computed before the adoption check, because whether the context is one of the paths this
+    # deploy writes decides whether adopting an existing one of them gets reported. Computed once
+    # and used twice: the note the session reads and the report whoever deploys reads must name
+    # the same files, and `convert` reports them under this same name.
+    unnamed = unnamed_files(bundle)
+    carries = context_speaks(bundle, WORKSPACE_ADAPTER, unnamed)
 
     adopted = []
     if not previous:
@@ -126,7 +132,7 @@ def deploy(adapter: Path, workspace: Path, *, allow_lossy: bool = False, force: 
             raise WorkspaceError(
                 "Refusing to deploy into a nonempty workspace this tool did not create. Pass --force to adopt it: "
                 "this writes only the files it generates and leaves everything else alone.")
-        adopted = [name for name in _targets(bundle, roles) if (workspace / name).exists()]
+        adopted = [name for name in _targets(bundle, roles, carries) if (workspace / name).exists()]
 
     existing = _read_config(workspace / CONFIG)
     server_name = bundle.server
@@ -140,17 +146,14 @@ def deploy(adapter: Path, workspace: Path, *, allow_lossy: bool = False, force: 
         server = {"type": "local",
                   "command": [SERVER_COMMAND, "serve", WORKSPACE_ADAPTER, "--audit-log", f"{AUDIT_DIR}/{AUDIT_LOG}"],
                   "enabled": True}
-    instructions = [CONTEXT] if bundle.has_context else []
+    instructions = [CONTEXT] if carries else []
     config = _merge(existing, instructions=instructions, server=server, server_name=server_name)
 
     # From here on, files are written. Only ever paths this tool generates: nothing in the
     # workspace is removed, so a part an earlier deploy wrote survives an adapter that no
     # longer declares it. That is a limit stated in the README, not an accident.
     workspace.mkdir(parents=True, exist_ok=True)
-    # Computed once and used twice: the note the session reads and the report whoever deploys
-    # reads must name the same files, and `convert` reports them under this same name.
-    unnamed = unnamed_files(bundle)
-    if bundle.has_context:
+    if carries:
         text = bundle.context
         for name, native in roles.items():
             text = text.replace(f"`{name}`", f"`{native}`")
@@ -178,13 +181,13 @@ def deploy(adapter: Path, workspace: Path, *, allow_lossy: bool = False, force: 
 
     record = {"adapter": bundle.id, "adapter_version": bundle.version, "layout": bundle.layout,
               "converter": f"hermit-opencode {CONVERTER_VERSION}", "server_name": bundle.server,
-              "skills": skills, "roles": roles, "context": CONTEXT if bundle.has_context else None}
+              "skills": skills, "roles": roles, "context": CONTEXT if carries else None}
     write_json(workspace / WORKSPACE_RECORD, record)
     return {"mode": "deploy", "host": "opencode", "adapter_id": bundle.id, "version": bundle.version,
             "layout": bundle.layout, "workspace": str(workspace), "config": CONFIG,
             "adapter_dir": WORKSPACE_ADAPTER,
             "next": [f"cd {workspace} && opencode"],
-            "context": CONTEXT if bundle.has_context else None,
+            "context": CONTEXT if carries else None,
             "skills": skills, "roles": roles,
             "server_name": server_name if bundle.tools else None,
             "tools": [tool["name"] for tool in bundle.tools],

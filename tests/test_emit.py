@@ -35,6 +35,15 @@ def variant(tmp_path, *, roles=True, context=True):
     return a
 
 
+def context_less(tmp_path):
+    """The example adapter with nothing beyond its own copy: no context text, no dropped hook,
+    and no carried file an export fails to connect."""
+    a = variant(tmp_path, context=False, roles=False)
+    for name in ("README.md", ".hermit/EVOLVER.md"):
+        (a / name).unlink()
+    return a
+
+
 def test_opencode_carries_every_part(tmp_path):
     out = tmp_path / "opencode"
     result = build(EXAMPLE, out)
@@ -70,9 +79,44 @@ def test_opencode_carries_every_part(tmp_path):
     assert "framework" not in record and record["converter"].startswith("hermit-opencode ")
 
 
-def test_opencode_without_context_writes_no_instructions(tmp_path):
+def test_opencode_without_context_still_names_the_files_nothing_connects(tmp_path):
+    """An adapter with no `ADAPTER.md` of its own is not therefore silent.
+
+    Its own text is gone, but the folder note and the files no export connects are parts a
+    session cannot learn any other way — and both call sites asked `has_context` before
+    composing anything, so those files reached `unnamed_files` in the report and stopped
+    there: named to whoever converted, and to nothing that acts.
+    """
     out = tmp_path / "opencode"
     result = build(variant(tmp_path, context=False), out)
+    config = json.loads((out / "opencode.json").read_text())
+    assert config["instructions"] == [".opencode/context.md"]
+    context = (out / ".opencode" / "context.md").read_text()
+    assert context.startswith("This adapter's files are in `adapter/`.")
+    assert "- `adapter/README.md`: File interface example" in context
+    assert "- `adapter/.hermit/EVOLVER.md`: Editable files" in context
+    assert result["context"] == ".opencode/context.md"
+    assert result["unnamed_files"] == [".hermit/EVOLVER.md", "README.md"]
+
+
+def test_opencode_without_context_still_names_the_hooks_it_omits(tmp_path):
+    """The context's second part survives an absent `ADAPTER.md`, and is the only part here."""
+    adapter = context_less(tmp_path)
+    (adapter / "hooks.json").write_text(json.dumps({"hooks": {"PostToolUse": [
+        {"matcher": "Bash", "hooks": [{"type": "command", "command": "./check.sh"}]}]}}))
+    (adapter / "exports.yaml").write_text((adapter / "exports.yaml").read_text() + "hooks: hooks.json\n")
+    out = tmp_path / "opencode"
+    result = build(adapter, out, allow_lossy=True)
+    assert result["omitted"] == ["hooks"] and result["unnamed_files"] == []
+    context = (out / ".opencode" / "context.md").read_text()
+    assert "- On `PostToolUse` for `Bash`: run `cd adapter && ./check.sh`" in context
+    assert json.loads((out / "opencode.json").read_text())["instructions"] == [".opencode/context.md"]
+
+
+def test_an_adapter_with_nothing_beyond_its_copy_gets_no_context_file(tmp_path):
+    """The folder note alone is not a reason to write the file: nothing in it would be news."""
+    out = tmp_path / "opencode"
+    result = build(context_less(tmp_path), out)
     assert "instructions" not in json.loads((out / "opencode.json").read_text())
     assert result["context"] is None and not (out / ".opencode" / "context.md").exists()
 
@@ -87,7 +131,11 @@ def test_opencode_keeps_the_audit_log_of_an_earlier_conversion(tmp_path):
     result = build(variant(tmp_path, roles=False, context=False), out)
     assert log.read_text() == '{"tool": "count_words"}\n'
     assert result["roles"] == {} and not (out / ".opencode" / "agents").exists()
-    assert not (out / ".opencode" / "context.md").exists()
+    # The context is regenerated, not kept: no `ADAPTER.md` text survives, and the file that is
+    # there now is the one this adapter's unnamed files still earn.
+    context = (out / ".opencode" / "context.md").read_text()
+    assert "Review the task requirements before acting." not in context
+    assert "- `adapter/README.md`:" in context
 
 
 def test_reads_the_pre_0_1_layout(tmp_path):
