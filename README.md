@@ -75,18 +75,28 @@ release](https://github.com/argszero/hermit-opencode/releases):
 pip install https://github.com/argszero/hermit-opencode/releases/download/0.2.10/hermit_opencode-0.2.10-py3-none-any.whl
 ```
 
-This is the path to prefer: one HTTP download, no `git` binary, no git endpoint
-and no credential involved. It is verified in
+This is the released version, exactly as published, and it needs no `git`
+binary. It is verified in
 [Verification](#verification--what-was-actually-run) item 6 by installing from
 that exact URL into an empty virtualenv.
 
-From the repository, if you would rather track `main` — this needs `git` and a
-working connection to `github.com`, which is the failure this release exists to
-avoid:
+A download from that URL stalled for 12 s on 2026-12-08, and the same URL
+answered in 1.4 s on 2026-12-09 and 1.2 s on 2026-12-10 — so read it as transient
+rather than as a property of the host. If it does stall for you, install from the
+repository instead:
 
 ```bash
 pip install git+https://github.com/argszero/hermit-opencode
 ```
+
+**Neither route is the safer one.** Both are an HTTP download from `github.com`
+and both need a working connection to it; the wheel comes from the release-asset
+host and this one from the git smart-HTTP endpoint. What actually differs is that
+this route reads the tip of `main` rather than a published tag, and that it needs
+a `git` binary. Measured working from an empty virtualenv on 2026-12-09 and again
+on 2026-12-10 — install, `pip show`, console script, and a conversion that wrote
+all three of its parts: [Verification](#verification--what-was-actually-run)
+item 10.
 
 Python 3.11 or later. The only runtime dependency is PyYAML.
 
@@ -710,6 +720,40 @@ the file. Upstream writes `{"mcp": {"servers": …}}` (`hermit/hosts/opencode.py
 `9c45a65`); this package writes `mcp` keyed by server name. The boundary between
 1.18.22 and 1.18.27 was not narrowed further, so `1.18.27` is the first version
 *verified* to accept it rather than proven to be the first that can.
+
+**10. The other install route — from the repository, on 2026-12-10.** Item 6
+installs the released wheel. This is the command the Install section offers when
+that download is unavailable, run for a fresh reading rather than carried over:
+an empty virtualenv, `PYTHONPATH` cleared, Python 3.13.9.
+
+```text
+$ pip install git+https://github.com/argszero/hermit-opencode
+Building wheels for collected packages: hermit-opencode
+  Created wheel for hermit-opencode: filename=hermit_opencode-0.2.10-py3-none-any.whl size=38173
+Successfully installed PyYAML-6.0.4 hermit-opencode-0.2.10
+EXIT CODE: 0                             (6 s, nothing else running)
+$ pip show hermit-opencode
+Name: hermit-opencode
+Version: 0.2.10
+$ hermit-opencode --help
+usage: hermit-opencode [-h] {convert,deploy} ...
+EXIT CODE: 0
+$ hermit-opencode convert tests/assets/file_adapter --output out/
+{"target": "opencode", "adapter_id": "file-example", "layout": 2,
+ "skills": ["verify-output"], "roles": {"reviewer": "reviewer"}, "tools": ["count_words"]}
+EXIT CODE: 0          → wrote opencode.json, hermit-opencode.json, adapter/
+```
+
+Two readings, not one: the install's exit status, and then the tool answering for
+itself — `pip show` naming 0.2.10, its own usage text, and a conversion that wrote
+all three of those parts. Neither reading goes through the other: a pip that
+exited 0 on a package it failed to install, and a console script left pointing at
+the wrong version, each fail one of them without failing the other.
+
+The wheel pip built from `main` is 38173 bytes, the same size as the asset
+attached to the release, and `main` stood at `ade2c64` — tag `0.2.10` — when this
+was measured. The repository route reads the tip of `main` rather than a
+published tag, so it also carries documentation that landed after the release.
 
 ### What was NOT verified
 
