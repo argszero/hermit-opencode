@@ -885,6 +885,33 @@ fixed paths and `internal` globs, every one of them relative to the adapter root
 so a deployment has nothing to restore a path *from*, and an extension that
 invented one would be inventing the adapter's training history.
 
+*Why two deploy hosts have no `convert` target.* The asymmetry between the two
+lists is not all lag. `hermit/hosts/` has `dsh` and `mini_swe_agent` as deploy
+hosts beside OpenCode and the hosts `EMITTERS` targets, yet a `convert` target
+writes a directory the host loads by itself and those two hosts cannot take
+one:
+
+- **`dsh`** keeps its MCP servers and skill folders as rows of its own plugin
+  tree, not in a project file: a deployment writes a patch layer
+  (`.dsh/hermit.patch.yml`) holding the adapter's tool server as an `insert` row
+  and the workspace's skills in the `skill-filesystem` row, which replaces the
+  user's own settings while the layer is loaded (`hermit/hosts/dsh.py`, read
+  2026-12-14 at `8281daeb`).
+- **`mini-swe-agent`** reads no instructions file and has no plugins,
+  sub-agents, skills, hooks or MCP client: its tools are one command answered
+  in mini-swe-agent's own process by
+  `hermit.hosts.mini_swe_agent_env.AdapterEnvironment`, which the config names
+  as its environment class, so mini-swe-agent must run in the Python
+  environment hermit is installed in (`hermit/hosts/mini_swe_agent.py`, same
+  read).
+
+Both need hermit's code present at run time, which `deploy` supplies and a
+directory dropped into a workspace cannot. The discriminator is whether the
+host loads a directory that carries its own tool server: the four emitter hosts
+and OpenCode do — for OpenCode that is what this package's `convert` writes —
+and `dsh` and `mini-swe-agent` do not. In this design neither can have an
+emitter, so that gap is not a request waiting on a contributor.
+
 Upstream's own host states the convention instead of a restoration: "an adapter's
 roles and hooks stay files of its copy, which `AGENTS.md` names with what to do
 with them" (`hermit/hosts/opencode.py`, read 2026-12-04), and its command
